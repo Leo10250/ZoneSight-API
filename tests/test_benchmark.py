@@ -15,6 +15,10 @@ from tools.demo import EXAMPLE
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_camera_rejects_zero_confidence_like_the_benchmark(self):
+        with self.assertRaisesRegex(ValueError, "CONF"):
+            ExplicitSettings(CONF=0)
+
     def test_zero_confidence_would_be_silently_changed_by_ultralytics(self):
         with (
             patch.dict(sys.modules, torch=Mock()),

@@ -29,7 +29,9 @@ Save the official [YOLOv8n weights](https://github.com/ultralytics/assets/releas
 python -m tools.demo
 ```
 
-Open [live video](http://127.0.0.1:8000/video), [health](http://127.0.0.1:8000/health) or [event history](http://127.0.0.1:8000/events). Allow a few seconds for the model to start. The video endpoint shows the detector's boxes and IDs. To view and edit zones, start the [companion dashboard](https://github.com/Leo10250/ZoneSight-UI/tree/e7b1d1a0d669a0e2c5fb37f4be33bf37bf5b4904#run-the-dashboard) locally.
+Allow a few seconds for the model to start. Paste `http://127.0.0.1:8000/video` into your address bar to see the detector's boxes and IDs. Try `http://127.0.0.1:8000/health` for status or `http://127.0.0.1:8000/events` for history. The API blocks direct requests from other sites, including links followed from GitHub.
+
+To view and edit zones, start the [companion dashboard](https://github.com/Leo10250/ZoneSight-UI/tree/e7b1d1a0d669a0e2c5fb37f4be33bf37bf5b4904#run-the-dashboard) locally.
 
 The demo uses a temporary copy of the [layout](examples/concourse/zones.json), a confidence threshold of 0.65 and a loopback-only server. It ignores your camera configuration. The clip repeats with a short offline interval between passes. Press **Ctrl+C** to stop and discard the session's changes, history and recordings.
 
@@ -40,10 +42,12 @@ To try your own local video, run `python -m tools.demo "path/to/video.mp4"`. Use
 Copy [.env.example](.env.example) to `.env` if you do not already have one. Set `SOURCE` to a local camera number, an RTSP or HTTP stream URL, or a local video path. Place trusted weights at `YOLO_WEIGHTS` for offline use. Ultralytics may download missing standard weights on first use.
 
 ```sh
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m app.server
 ```
 
-The default UI origin is [localhost on port 5173](http://localhost:5173). [API reference](http://localhost:8000/docs) and [health](http://localhost:8000/health) are available locally. Use one Uvicorn worker per installation. Extra workers would duplicate camera capture and split login sessions.
+The server binds to `127.0.0.1:8000` by default. Use `--host` and `--port` to change it. The UI defaults to [localhost on port 5173](http://localhost:5173). Paste `http://localhost:8000/docs` into the address bar for the API reference. Press **Ctrl+C** to close open streams and finish active recordings.
+
+For a custom Uvicorn launch, use `app.main:app` with one worker and `--timeout-graceful-shutdown 3` to bound the wait for open video connections. Extra workers would duplicate camera capture and split login sessions.
 
 ### Camera management
 
@@ -95,7 +99,7 @@ Use a network stream reachable from the container. For a Linux webcam, map the a
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `SOURCE`, `CAMERA_ID`, `CAMERA_NAME` | `0`, `cam-1`, `Camera 1` | Single feed |
-| `IMG_SIZE`, `CONF` | 640, 0.25 | Inference size and confidence threshold |
+| `IMG_SIZE`, `CONF` | 640, 0.25 | Inference size and confidence threshold (greater than 0, up to 1) |
 | `STREAM_FPS`, `JPEG_QUALITY` | 20, 80 | MJPEG delivery cap and image quality |
 | `USE_HALF_PRECISION` | true | FP16 on CUDA. Also accepts `HALF` |
 | `FRAME_TIMEOUT` | 5 seconds | Freshness cutoff |

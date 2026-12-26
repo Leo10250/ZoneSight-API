@@ -44,47 +44,51 @@ def monitor(camera: Camera, channel, tracker: Tracker) -> None:
                 raise TimeoutError
             continue
         item = channel.recv()
-        activity = time.monotonic()
-        if (
-            not isinstance(item, Frame)
-            or activity - item.captured > settings.FRAME_TIMEOUT
-        ):
-            status = item if isinstance(item, str) else "stale"
-            camera.unavailable(status, tracker.expire(time.time()))
-            last_frame = None
-            rate = FrameRate()
-            continue
-        camera.device, camera.half = item.device, item.half
-        now, ts = item.captured, item.timestamp
-        events = []
-        if last_frame is not None and now - last_frame > settings.FRAME_TIMEOUT:
-            events = tracker.expire(ts)
-            rate = FrameRate()
-        fps = rate.measure(now)
-        layout = camera.zones.snapshot()
-        height, width = item.shape
-        occupancy, updates = tracker.process_detections(
-            item.detections, layout[0].root, (width, height), now=now, ts=ts
-        )
-        events.extend(updates)
-        last_frame = now
-        camera.publish(
-            item.image,
-            Metrics(
-                camera_id=settings.CAMERA_ID,
-                status="live",
-                ts=ts,
-                fps=round(fps, 2),
-                inference_ms=item.inference_ms,
-                img_shape=item.shape,
-                counts=item.counts,
-                detections=item.detections,
-                occupancy=occupancy,
-            ),
-            events,
-            now,
-            layout,
-        )
+        # Pause uses this same lock. Never hold it while waiting on the pipe.
+        with camera.controls:
+            if camera.restart.is_set() or camera.stop.is_set():
+                return
+            activity = time.monotonic()
+            if (
+                not isinstance(item, Frame)
+                or activity - item.captured > settings.FRAME_TIMEOUT
+            ):
+                status = item if isinstance(item, str) else "stale"
+                camera.unavailable(status, tracker.expire(time.time()))
+                last_frame = None
+                rate = FrameRate()
+                continue
+            camera.device, camera.half = item.device, item.half
+            now, ts = item.captured, item.timestamp
+            events = []
+            if last_frame is not None and now - last_frame > settings.FRAME_TIMEOUT:
+                events = tracker.expire(ts)
+                rate = FrameRate()
+            fps = rate.measure(now)
+            layout = camera.zones.snapshot()
+            height, width = item.shape
+            occupancy, updates = tracker.process_detections(
+                item.detections, layout[0].root, (width, height), now=now, ts=ts
+            )
+            events.extend(updates)
+            last_frame = now
+            camera.publish(
+                item.image,
+                Metrics(
+                    camera_id=settings.CAMERA_ID,
+                    status="live",
+                    ts=ts,
+                    fps=round(fps, 2),
+                    inference_ms=item.inference_ms,
+                    img_shape=item.shape,
+                    counts=item.counts,
+                    detections=item.detections,
+                    occupancy=occupancy,
+                ),
+                events,
+                now,
+                layout,
+            )
 
 
 def run_process(camera: Camera, tracker: Tracker):

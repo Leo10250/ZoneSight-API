@@ -1,3 +1,4 @@
+import time
 import unittest
 from unittest.mock import Mock, patch
 from tempfile import TemporaryDirectory
@@ -5,15 +6,54 @@ from pathlib import Path
 
 import numpy as np
 
-from core.config import Settings
+from core.config import ExplicitSettings, Settings
 from core.state import Camera
 from worker.infer import FrameRate, monitor, run_inference
-from worker.capture import capture_loop, stream
+from worker.capture import Frame, capture_loop, stream
 from models.metrics import Detection
 from services.tracker import Tracker
 
 
 class WorkerTests(unittest.TestCase):
+    def test_pause_during_receive_discards_the_pending_observation(self):
+        with TemporaryDirectory() as folder:
+            cam = Camera(
+                ExplicitSettings(
+                    DATA_DIR=Path(folder), ZONES_PATH=Path(folder) / "zones.json"
+                )
+            )
+            channel = Mock()
+            channel.poll.return_value = True
+
+            def receive():
+                with cam.controls:
+                    cam.paused.set()
+                    cam.restart.set()
+                return Frame(
+                    b"late",
+                    [],
+                    {},
+                    (32, 64),
+                    time.time(),
+                    time.monotonic(),
+                    1.0,
+                    "cpu",
+                    False,
+                )
+
+            channel.recv.side_effect = receive
+            tracker = Tracker(cam.settings)
+            with (
+                patch.object(cam.history, "record", return_value=[]) as write,
+                patch.object(
+                    tracker, "process_detections", return_value=({}, [])
+                ) as process,
+            ):
+                monitor(cam, channel, tracker)
+            process.assert_not_called()
+            write.assert_not_called()
+            self.assertEqual(cam.snapshot().ts, 0)
+
     def test_paused_worker_flushes_without_a_camera(self):
         with TemporaryDirectory() as folder:
             cam = Camera(

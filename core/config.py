@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     PAIRING_ORIGIN: str = ""
     CAMERA_NAME: str = Field("Camera 1", min_length=1, max_length=100)
     IMG_SIZE: int = Field(640, ge=32, le=4096)
-    CONF: float = Field(0.25, ge=0, le=1)
+    CONF: float = Field(0.25, gt=0, le=1)
     STREAM_FPS: float = Field(20, gt=0, le=120)
     JPEG_QUALITY: int = Field(80, ge=1, le=100)
     USE_HALF_PRECISION: bool = Field(

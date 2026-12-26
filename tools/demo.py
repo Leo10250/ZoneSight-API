@@ -5,19 +5,11 @@ from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 
-import uvicorn
-
 from app.factory import create_app
+from app.server import serve
 from core.config import ExplicitSettings
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "concourse"
-
-
-class DemoServer(uvicorn.Server):
-    async def shutdown(self, sockets=None):
-        # End open MJPEG responses before Uvicorn waits for requests to drain.
-        self.config.app.state.camera.stop.set()
-        await super().shutdown(sockets=sockets)
 
 
 def demo_settings(work: Path, video: Path, weights: Path) -> ExplicitSettings:
@@ -51,19 +43,7 @@ def main():
         except ValueError as error:
             parser.error(str(error))
         print(f"Open http://127.0.0.1:{args.port}/video when the model is ready.")
-        config = uvicorn.Config(
-            create_app(settings),
-            host="127.0.0.1",
-            port=args.port,
-            timeout_graceful_shutdown=3,
-        )
-        server = DemoServer(config)
-        try:
-            server.run()
-        except KeyboardInterrupt:
-            pass
-        if not server.started:
-            parser.exit(1)
+        serve(create_app(settings), port=args.port)
 
 
 if __name__ == "__main__":

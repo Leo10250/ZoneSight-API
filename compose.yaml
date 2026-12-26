@@ -3,6 +3,7 @@ services:
   api:
     build: .
     init: true
+    stop_grace_period: 20s
     restart: unless-stopped
     env_file:
       - path: .env

@@ -21,4 +21,4 @@ COPY worker/ worker/
 COPY tools/ tools/
 USER zonesight
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+CMD ["python", "-m", "app.server", "--host", "0.0.0.0", "--no-proxy-headers"]

@@ -11,10 +11,11 @@ from unittest.mock import Mock, patch
 import av
 import cv2
 
+from app.server import ZoneSightServer
 from models.metrics import Metrics
 from services.zones_store import ZoneStore
 from tools.benchmark import sha256
-from tools.demo import DemoServer, EXAMPLE, demo_settings, main
+from tools.demo import EXAMPLE, demo_settings, main
 
 
 def read(name):
@@ -38,7 +39,7 @@ class DemoTests(unittest.TestCase):
             with (
                 patch("sys.argv", ["demo", "--weights", str(weights)]),
                 patch("tools.demo.create_app") as create,
-                patch("tools.demo.DemoServer") as server,
+                patch("app.server.ZoneSightServer") as server,
                 patch("builtins.print"),
             ):
 
@@ -65,10 +66,13 @@ class DemoTests(unittest.TestCase):
 
     def test_shutdown_stops_the_stream_before_waiting_for_http(self):
         config = Mock()
-        server = DemoServer(config)
+        cameras = {"hall": Mock(), "gate": Mock()}
+        config.app.state.cameras = cameras
+        server = ZoneSightServer(config)
 
         async def drain(sockets=None):
-            config.app.state.camera.stop.set.assert_called_once()
+            for camera in cameras.values():
+                camera.stop.set.assert_called_once()
 
         with patch("uvicorn.Server.shutdown", side_effect=drain) as shutdown:
             asyncio.run(server.shutdown())
