@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Leo10250/ZoneSight-UI
-          ref: feature/zonesight-operations
+          ref: a62714b1971f2c3f643d2d6d8c7dd20a206ce56e # Reviewed v1 compatibility baseline
           path: ZoneSight-UI
           persist-credentials: false
       - uses: ./ZoneSight-UI/.github/actions/check-dashboard
