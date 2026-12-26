@@ -1,0 +1,39 @@
+name: zonesight
+services:
+  api:
+    build: .
+    init: true
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      API_PASSWORD: ${API_PASSWORD:?Set a unique API_PASSWORD in .env}
+      ALLOW_ORIGINS: ${DASHBOARD_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      DATA_DIR: /data
+      ZONES_PATH: /data/zones.json
+      YOLO_WEIGHTS: /models/model.pt
+      YOLO_OFFLINE: "true"
+    volumes:
+      - camera-data:/data
+      - type: bind
+        source: ${YOLO_WEIGHTS:-./yolov8n.pt}
+        target: /models/model.pt
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/session', timeout=4)"]
+      interval: 20s
+      timeout: 6s
+      start_period: 15s
+  ui:
+    build: ../ZoneSight-UI
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+volumes:
+  camera-data:

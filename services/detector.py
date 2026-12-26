@@ -1,87 +1,107 @@
-from __future__ import annotations
-
 from collections import Counter
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import numpy as np
+import cv2
 from numpy.typing import NDArray
-from ultralytics import YOLO
+
+from core.config import Settings
+from models.metrics import Detection
+
+Frame = NDArray[np.uint8]
 
 
-def _tolist(x: Any) -> list:
-    """Convert torch.Tensor/np.ndarray/None to a (nested) Python list."""
-    if x is None:
+def parse_boxes(boxes: Any, names: dict[int, str]) -> list[Detection]:
+    if boxes is None:
         return []
-    # torch.Tensor -> detach -> cpu -> numpy
-    if hasattr(x, "detach"):
-        x = x.detach()
-    if hasattr(x, "cpu"):
-        x = x.cpu()
-    if hasattr(x, "numpy"):
-        x = x.numpy()
-    # ndarray or tensor -> list
-    return x.tolist()
+    boxes = boxes.cpu()
+    ids = boxes.id.tolist() if boxes.id is not None else [None] * len(boxes)
+    return [
+        Detection(
+            tracking_id=int(key) if key is not None else None,
+            cls=names[int(label)],
+            conf=score,
+            xyxy=box,
+        )
+        for key, label, score, box in zip(
+            ids,
+            boxes.cls.tolist(),
+            boxes.conf.tolist(),
+            boxes.xyxy.tolist(),
+            strict=True,
+        )
+    ]
+
+
+def annotate(frame: Frame, detections: list[Detection]) -> Frame:
+    """Keep the video legible. Color is reserved for operator-defined zones."""
+    image = frame.copy()
+    h, w = image.shape[:2]
+    scale = max(0.42, min(w, h) / 1320)
+    stroke = max(1, round(scale * 1.8))
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    dark = (32, 28, 25)
+    light = (251, 248, 247)
+    for d in detections:
+        x, y, x2, y2 = (round(v) for v in d.xyxy)
+        label = (
+            (f"#{d.tracking_id} " if d.tracking_id is not None else "")
+            + d.cls
+            + f" {d.conf:.0%}"
+        )
+        (width, height), baseline = cv2.getTextSize(label, font, scale, stroke)
+        start = max(0, min(x, w - width - 10))
+        top = max(0, min(y, h - height - baseline - 7))
+        cv2.rectangle(image, (x, y), (x2, y2), dark, stroke + 2, cv2.LINE_AA)
+        cv2.rectangle(image, (x, y), (x2, y2), light, stroke, cv2.LINE_AA)
+        cv2.rectangle(
+            image,
+            (start, top),
+            (start + width + 10, top + height + baseline + 6),
+            dark,
+            -1,
+        )
+        cv2.putText(
+            image,
+            label,
+            (start + 5, top + height + 3),
+            font,
+            scale,
+            light,
+            stroke,
+            cv2.LINE_AA,
+        )
+    return image
 
 
 class Detector:
-    """YOLOv8 + ByteTrack wrapper that returns (detections, counts, annotated_frame)."""
+    """YOLOv8 and ByteTrack, instantiated only in the inference worker."""
 
-    def __init__(
-        self,
-        weights: str,
-        compute_device: str | int,
-        use_half_precision: bool,
-        image_size: int,
-        confidence_threshold: float,
-    ):
-        self.model = YOLO(weights)
-        self.compute_device = compute_device
-        self.use_half_precision = use_half_precision
-        self.image_size = image_size
-        self.confidence_threshold = confidence_threshold
-        self.names = self.model.names
+    def __init__(self, settings: Settings):
+        import torch
+        from ultralytics import YOLO
 
-    def track(
-        self, frame: NDArray[np.uint8]
-    ) -> Tuple[List[Dict[str, Any]], Dict[str, int], NDArray[np.uint8]]:
-        results = self.model.track(
+        self.model = YOLO(settings.YOLO_WEIGHTS)
+        self.device = 0 if torch.cuda.is_available() else "cpu"
+        self.half = settings.USE_HALF_PRECISION and self.device != "cpu"
+        self.settings = settings
+
+    def reset(self) -> None:
+        for tracker in getattr(self.model.predictor, "trackers", []):
+            tracker.reset()
+
+    def track(self, frame: Frame) -> tuple[list[Detection], dict[str, int], Frame]:
+        result = self.model.track(
             frame,
-            imgsz=self.image_size,
-            conf=self.confidence_threshold,
-            iou=0.5,  # 50% overlap
-            device=self.compute_device,
-            half=self.use_half_precision,
+            imgsz=self.settings.IMG_SIZE,
+            conf=self.settings.CONF,
+            iou=0.5,
+            device=self.device,
+            half=self.half,
             persist=True,
-            verbose=False,  # disables unnecessary logs
+            verbose=False,
             tracker="bytetrack.yaml",
         )[0]
-
-        boxes = results.boxes
-
-        # Safely convert to Python lists
-        ids_list = _tolist(getattr(boxes, "id", None))
-        cls_list = _tolist(getattr(boxes, "cls", None))
-        conf_list = _tolist(getattr(boxes, "conf", None))
-        xyxy_list = _tolist(getattr(boxes, "xyxy", None))
-
-        # Normalize types
-        ids: List[int] = [int(i) for i in ids_list]
-        cls: List[int] = [int(c) for c in cls_list]
-        conf: List[float] = [float(p) for p in conf_list]
-        xyxy: List[List[float]] = [list(map(float, row)) for row in xyxy_list]
-
-        labels = [self.names[int(i)] for i in cls]
-        counts = Counter(labels)
-
-        detections = [
-            {
-                "tracking_id": i,
-                "cls": self.names[int(c)],
-                "conf": p,
-                "xyxy": b,
-            }
-            for i, c, p, b in zip(ids, cls, conf, xyxy)
-        ]
-
-        annotated_frame: NDArray[np.uint8] = results.plot()  # BGR ndarray
-        return detections, dict(counts), annotated_frame
+        detections = parse_boxes(result.boxes, result.names)
+        counts = dict(Counter(d.cls for d in detections))
+        return detections, counts, annotate(frame, detections)

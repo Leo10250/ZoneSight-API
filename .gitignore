@@ -204,3 +204,8 @@ __marimo__/
 
 # YOLO
 yolov8n.pt
+*.pt
+data/
+*.sqlite3*
+*.mp4
+*.avi

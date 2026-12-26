@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="same-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Approve a dashboard · ZoneSight</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.55 system-ui, sans-serif }
+    body { margin: 10vh auto; max-width: 410px; padding: 0 24px }
+    h1 { font-size: 1.55rem; font-weight:600; letter-spacing: -.04em }
+    label { display:grid; gap: 6px; margin-block: 16px; font-size: .92rem; font-weight:550 }
+    input,button { border-radius: 7px; border: 1px solid #888; padding: 10px; font: inherit; font-size: 16px }
+    button { background: CanvasText; color: Canvas; width:100%; cursor:pointer }
+    strong { overflow-wrap:anywhere }
+    [role=status] { font-weight:600 }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ZoneSight · Approve a dashboard</h1>
+    <p role="status">{{message}}</p>
+    <form method="post" {{hidden}}>
+      <p>Allow the dashboard at <strong>{{origin}}</strong> to view and control your cameras, zones and recordings.</p>
+      <p>Only use a code you just requested in your own browser. Never approve a code sent by someone else.</p>
+      <label>Pairing code<input name="code" required pattern="[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <label>Server password<input name="password" required type="password" maxlength="1024" autocomplete="current-password"></label>
+      <button>Approve connection</button>
+    </form>
+  </main>
+</body>
+</html>

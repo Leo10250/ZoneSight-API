@@ -1,22 +1,25 @@
-import torch
-from fastapi import APIRouter
-from core.config import Settings
+from fastapi import APIRouter, Depends
+
+from core.state import Camera, camera
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health")
-def health():
-    s = Settings()
-    device = 0 if torch.cuda.is_available() else "cpu"
-    half = bool(s.USE_HALF_PRECISION) and torch.cuda.is_available()
+def health(cam: Camera = Depends(camera)):
+    m = cam.snapshot()
     return {
-        "ok": True,
-        "device": str(device),
-        "source": s.SOURCE,
-        "img_size": s.IMG_SIZE,
-        "conf": s.CONF,
-        "streaming_fps": s.STREAM_FPS,
-        "jpeg_quality": s.JPEG_QUALITY,
-        "half": half,
+        "ok": m.status == "live",
+        "storage_ok": m.storage_ok,
+        "inference_ms": m.inference_ms,
+        "fps": m.fps,
+        "status": m.status,
+        "camera_id": m.camera_id,
+        "last_frame_ts": m.ts or None,
+        "device": cam.device,
+        "half": cam.half,
+        "img_size": cam.settings.IMG_SIZE,
+        "conf": cam.settings.CONF,
+        "streaming_fps": cam.settings.STREAM_FPS,
+        "jpeg_quality": cam.settings.JPEG_QUALITY,
     }

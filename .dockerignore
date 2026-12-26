@@ -1,0 +1,17 @@
+**
+!requirements.txt
+!api/
+!api/**/*.py
+!api/routes/connect.html
+!app/
+!app/*.py
+!core/
+!core/*.py
+!models/
+!models/*.py
+!services/
+!services/*.py
+!worker/
+!worker/*.py
+!tools/
+!tools/benchmark.py
