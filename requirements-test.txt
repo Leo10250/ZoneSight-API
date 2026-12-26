@@ -1,0 +1,11 @@
+fastapi>=0.116.1,<1
+uvicorn>=0.35,<1
+websockets>=14,<17
+pydantic-settings>=2.10,<3
+numpy>=1.26,<3
+opencv-python-headless>=4.10,<5
+httpx>=0.28,<0.29; python_version < "3.11"
+httpx2>=2.0,<3; python_version >= "3.11"
+ruff==0.15.22
+av>=14,<17
+tzdata

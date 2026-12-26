@@ -1,142 +1,179 @@
-from __future__ import annotations
-import time
 from collections import Counter
-from typing import Any, Dict, Iterable, List, Tuple
-from core import state
+from math import dist
+
 from core.config import Settings
+from models.metrics import Detection, Event
 from models.track_state import TrackState
 from models.zone import Zone
-from services.geometry import point_inside_polygon
+from services.geometry import Point, point_inside_polygon, side, intersects
 
 
-def _get_normalized_bbox_center(x1, y1, x2, y2, w, h):
-    cx = ((x1 + x2) * 0.5) / max(w, 1)
-    cy = ((y1 + y2) * 0.5) / max(h, 1)
-    return cx, cy
+def center(box: tuple[float, float, float, float], size: tuple[int, int]) -> Point:
+    x1, y1, x2, y2 = box
+    return (x1 + x2) / (2 * size[0]), (y1 + y2) / (2 * size[1])
+
+
+def zone_at(point: Point, zones: tuple[Zone, ...]) -> str | None:
+    return next(
+        (
+            z.id
+            for z in zones
+            if z.kind == "area" and point_inside_polygon(*point, z.points)
+        ),
+        None,
+    )
 
 
 class Tracker:
-    """Maintains TrackState, emits entry/exit/transfer events, and computes occupancy."""
+    """One worker owns each tracker. All durations use a monotonic clock."""
 
     def __init__(self, settings: Settings):
-        self.settings = settings
+        self.classes = settings.occupancy_classes_set
+        self.ttl = settings.TRACK_EXPIRATION_TIME
+        self.tracks: dict[int, TrackState] = {}
+        self.layout: tuple[Zone, ...] = ()
+        self.over_capacity: set[str] = set()
+
+    def expire(
+        self,
+        ts: float,
+        now: float | None = None,
+        layout: tuple[Zone, ...] | None = None,
+    ) -> list[Event]:
+        """An interrupted observation ends at the last sighting, with unknown exit."""
+        events = []
+        if now is None:
+            self.over_capacity.clear()
+        for key, track in list(self.tracks.items()):
+            moved_boundary = (
+                layout is not None and zone_at(track.position, layout) != track.zone
+            )
+            if (
+                not moved_boundary
+                and now is not None
+                and now - track.last_seen <= self.ttl
+            ):
+                continue
+            if track.zone is not None:
+                events.append(
+                    Event(
+                        ts=ts,
+                        type="lost",
+                        zone_name=next(
+                            (z.name for z in self.layout if z.id == track.zone), None
+                        ),
+                        track_id=key,
+                        zone=track.zone,
+                        from_zone=track.zone,
+                        dwell_s=track.dwell(track.last_seen),
+                    )
+                )
+            del self.tracks[key]
+        return events
+
+    @staticmethod
+    def crossing(
+        line: Zone, track: TrackState, point: Point, ts: float
+    ) -> Event | None:
+        """Screen Y grows down, so the right side of A → B is 'in'."""
+        a, b = line.points
+        distance = side(a, b, point) / dist(a, b)
+        # Keep the last stable side while a detection jitters on the line.
+        if abs(distance) < 0.005:
+            # A track going around an endpoint never crossed the finite segment.
+            along = sum((p - x) * (y - x) for x, y, p in zip(a, b, point))
+            if not 0 <= along <= dist(a, b) ** 2:
+                track.sides.pop(line.id, None)
+            return None
+        prev = track.sides.get(line.id)
+        track.sides[line.id] = point
+        if (
+            prev is not None
+            and distance * side(a, b, prev) < 0
+            and intersects(a, b, prev, point)
+        ):
+            return Event(
+                ts=ts,
+                type="cross_in" if distance > 0 else "cross_out",
+                track_id=track.id,
+                zone=line.id,
+            )
+        return None
 
     def process_detections(
         self,
-        detections: List[Dict[str, Any]],
-        zones_snapshot: Iterable[Zone],
-        frame_dimensions: Tuple[int, int],
-    ) -> Dict[str, int]:
-        frame_width, frame_height = frame_dimensions
-        zones_list = list(zones_snapshot)
-
-        # Assign zone to each detection (centroid ∈ polygon)
+        detections: list[Detection],
+        zones: tuple[Zone, ...],
+        frame_dimensions: tuple[int, int],
+        *,
+        now: float,
+        ts: float,
+    ) -> tuple[dict[str, int], list[Event]]:
+        # Expire before updating last_seen, even if an ID was reused after an outage.
+        events = self.expire(ts, now, zones if self.layout != zones else None)
+        lines = [z for z in zones if z.kind == "line"]
+        if self.layout != zones:
+            unchanged = {
+                z.id
+                for z in lines
+                for old in self.layout
+                if z.id == old.id and z.points == old.points
+            }
+            for track in self.tracks.values():
+                track.sides = {k: v for k, v in track.sides.items() if k in unchanged}
+        self.layout = zones
         for detection in detections:
-            x1, y1, x2, y2 = detection["xyxy"]
-            cx, cy = _get_normalized_bbox_center(
-                x1, y1, x2, y2, frame_width, frame_height
-            )
-            matched_zone_id = None
-            # TODO: Handle edge/partial overlap and multi-zone hits
-            for zone in zones_list:
-                # checks if the center of the object is within the zone
-                if point_inside_polygon(cx, cy, zone.points):
-                    matched_zone_id = zone.id
-                    break
-            detection["zone"] = matched_zone_id
-
-        now = time.perf_counter()
-        seen: set[int] = set()
-        occupancy_classes = self.settings.occupancy_classes_set
-
-        for detection in detections:
-            tracking_id = detection.get("tracking_id")
-            if tracking_id is None:
+            point = center(detection.xyxy, frame_dimensions)
+            zone = zone_at(point, zones)
+            detection.zone = zone
+            key = detection.tracking_id
+            if key is None or detection.cls not in self.classes:
                 continue
-            if detection.get("cls") not in occupancy_classes:
-                continue  # only manage human-like tracks
 
-            seen.add(tracking_id)
-            track_state = state.tracks.get(tracking_id)
-            if track_state is None:
-                track_state = TrackState(id=tracking_id, first_seen=now, last_seen=now)
-                state.tracks[tracking_id] = track_state
-            else:
-                track_state.last_seen = now
-
-            track_state.cls = detection.get("cls") or track_state.cls
-            new_zone = detection.get("zone")
-            prev_zone = track_state.zone
-
-            if new_zone != prev_zone:
-                if prev_zone is None and new_zone is not None:
-                    track_state.zone = new_zone
-                    track_state.entered_at = now
-                    state.events.appendleft(
-                        {
-                            "timestamp": time.time(),
-                            "type": "entry",
-                            "track_id": tracking_id,
-                            "zone": new_zone,
-                            "from": None,
-                            "dwell_s": None,
-                        }
-                    )
-                elif prev_zone is not None and new_zone is None:
-                    dwell = now - (track_state.entered_at or now)
-                    state.events.appendleft(
-                        {
-                            "timestamp": time.time(),
-                            "type": "exit",
-                            "track_id": tracking_id,
-                            "zone": prev_zone,
-                            "from": prev_zone,
-                            "dwell_s": round(dwell, 2),
-                        }
-                    )
-                    track_state.zone = None
-                    track_state.entered_at = None
+            track = self.tracks.setdefault(key, TrackState(key, now, point))
+            track.position = point
+            for line in lines:
+                if event := self.crossing(line, track, point, ts):
+                    events.append(event)
+            track.last_seen = now
+            prev = track.zone
+            if prev != zone:
+                if prev is None:
+                    assert zone is not None
+                    events.append(Event(ts=ts, type="entry", track_id=key, zone=zone))
                 else:
-                    dwell = now - (track_state.entered_at or now)
-                    state.events.appendleft(
-                        {
-                            "timestamp": time.time(),
-                            "type": "transfer",
-                            "track_id": tracking_id,
-                            "zone": new_zone,
-                            "from": prev_zone,
-                            "dwell_s": round(dwell, 2),
-                        }
+                    events.append(
+                        Event(
+                            ts=ts,
+                            type="exit" if zone is None else "transfer",
+                            track_id=key,
+                            zone=zone or prev,
+                            from_zone=prev,
+                            dwell_s=track.dwell(now),
+                        )
                     )
-                    track_state.zone = new_zone
-                    track_state.entered_at = now
+                track.zone = zone
+                track.entered_at = now if zone is not None else None
+            detection.dwell_s = track.dwell(now) if zone is not None else None
 
-            if track_state.zone is not None and track_state.entered_at is not None:
-                detection["dwell_s"] = round(now - track_state.entered_at, 2)
-
-        # Expire unseen tracks
-        for tracking_id, track_state in list(state.tracks.items()):
-            if tracking_id in seen:
+        counts = Counter(t.zone for t in self.tracks.values() if t.zone is not None)
+        areas = [z for z in zones if z.kind == "area"]
+        exceeded = set()
+        for area in areas:
+            if area.capacity is None:
                 continue
-            if now - track_state.last_seen > self.settings.TRACK_EXPIRATION_TIME:
-                if track_state.zone is not None:
-                    dwell = now - (track_state.entered_at or track_state.last_seen)
-                    state.events.appendleft(
-                        {
-                            "timestamp": time.time(),
-                            "type": "exit",
-                            "track_id": tracking_id,
-                            "zone": track_state.zone,
-                            "from": track_state.zone,
-                            "dwell_s": round(dwell, 2),
-                        }
+            over = counts[area.id] > area.capacity
+            if over:
+                exceeded.add(area.id)
+            if over != (area.id in self.over_capacity):
+                events.append(
+                    Event(
+                        ts=ts,
+                        type="capacity" if over else "cleared",
+                        zone=area.id,
+                        value=counts[area.id],
+                        capacity=area.capacity,
                     )
-                del state.tracks[tracking_id]
-
-        # Occupancy (humans only, by track state)
-        occupancy_counter = Counter(
-            st.zone
-            for st in state.tracks.values()
-            if st.zone is not None and (st.cls in occupancy_classes)
-        )
-        return {k: int(v) for k, v in occupancy_counter.items()}
+                )
+        self.over_capacity = exceeded
+        return {z.id: counts[z.id] for z in areas}, events

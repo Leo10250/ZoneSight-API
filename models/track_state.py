@@ -1,14 +1,16 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
 class TrackState:
     id: int
-    first_seen: float
     last_seen: float
+    position: tuple[float, float]
+    sides: dict[str, tuple[float, float]] = field(default_factory=dict)
     zone: str | None = None
     entered_at: float | None = None
-    cls: str | None = None
-    
+
     def dwell(self, now: float) -> float:
-        return 0.0 if self.entered_at is None else max(0.0, now - self.entered_at)
+        if self.entered_at is None:
+            return 0
+        return round(max(0, now - self.entered_at), 2)

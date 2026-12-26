@@ -1,93 +1,148 @@
+"""Supervise one isolated capture process and publish complete frames to the API."""
+
+import logging
+from collections import deque
+import multiprocessing
 import time
-from typing import cast
-import cv2
-import numpy as np
-from numpy.typing import NDArray
-import torch
-from core import state
-from core.config import Settings
-from services.detector import Detector
+
+from core.state import Camera
+from models.metrics import Metrics
 from services.tracker import Tracker
+from worker.capture import Frame, capture_process
+
+log = logging.getLogger(__name__)
 
 
-def _open_capture(settings: Settings):
-    if settings.source_is_index:
-        return cv2.VideoCapture(int(settings.SOURCE), cv2.CAP_DSHOW)
-    return cv2.VideoCapture(settings.SOURCE)
+class FrameRate:
+    """Measure completed frame intervals over the last second, including slow frames."""
+
+    def __init__(self):
+        self.times: deque[float] = deque(maxlen=512)
+
+    def measure(self, stamp: float) -> float:
+        self.times.append(stamp)
+        while len(self.times) > 2 and stamp - self.times[1] >= 1:
+            self.times.popleft()
+        elapsed = stamp - self.times[0]
+        return (len(self.times) - 1) / elapsed if elapsed >= 0.1 else 0.0
 
 
-def run_inference(settings: Settings):
-    compute_device = 0 if torch.cuda.is_available() else "cpu"
-    use_half_precision = bool(settings.USE_HALF_PRECISION) and torch.cuda.is_available()
-    yolo_detector = Detector(
-        settings.YOLO_WEIGHTS,
-        compute_device,
-        use_half_precision,
-        settings.IMG_SIZE,
-        settings.CONF,
-    )
-    occupancy_tracker = Tracker(settings)
-
-    video_capture_source = _open_capture(settings)
-    if not video_capture_source.isOpened():
-        while not video_capture_source.isOpened() and not state.stop_flag:
-            time.sleep(1.0)
-            video_capture_source.open(
-                int(settings.SOURCE) if settings.source_is_index else settings.SOURCE
+def monitor(camera: Camera, channel, tracker: Tracker) -> None:
+    settings = camera.settings
+    rate = FrameRate()
+    last_frame = None
+    activity = time.monotonic()
+    while not (camera.stop.is_set() or camera.restart.is_set()):
+        if not channel.poll(0.2):
+            now = time.monotonic()
+            if last_frame is not None and now - last_frame > settings.FRAME_TIMEOUT:
+                camera.unavailable("stale", tracker.expire(time.time()))
+                last_frame = None
+                rate = FrameRate()
+            # Native camera drivers can hang even with OpenCV timeouts.
+            if now - activity > max(60, settings.FRAME_TIMEOUT * 2):
+                raise TimeoutError
+            continue
+        item = channel.recv()
+        # Pause uses this same lock. Never hold it while waiting on the pipe.
+        with camera.controls:
+            if camera.restart.is_set() or camera.stop.is_set():
+                return
+            activity = time.monotonic()
+            if (
+                not isinstance(item, Frame)
+                or activity - item.captured > settings.FRAME_TIMEOUT
+            ):
+                status = item if isinstance(item, str) else "stale"
+                camera.unavailable(status, tracker.expire(time.time()))
+                last_frame = None
+                rate = FrameRate()
+                continue
+            camera.device, camera.half = item.device, item.half
+            now, ts = item.captured, item.timestamp
+            events = []
+            if last_frame is not None and now - last_frame > settings.FRAME_TIMEOUT:
+                events = tracker.expire(ts)
+                rate = FrameRate()
+            fps = rate.measure(now)
+            layout = camera.zones.snapshot()
+            height, width = item.shape
+            occupancy, updates = tracker.process_detections(
+                item.detections, layout[0].root, (width, height), now=now, ts=ts
+            )
+            events.extend(updates)
+            last_frame = now
+            camera.publish(
+                item.image,
+                Metrics(
+                    camera_id=settings.CAMERA_ID,
+                    status="live",
+                    ts=ts,
+                    fps=round(fps, 2),
+                    inference_ms=item.inference_ms,
+                    img_shape=item.shape,
+                    counts=item.counts,
+                    detections=item.detections,
+                    occupancy=occupancy,
+                ),
+                events,
+                now,
+                layout,
             )
 
-    previous_frame_time = time.perf_counter()
-    smoothed_fps = None  # ema_fps
 
-    while not state.stop_flag:
-        frame_read_success, frame = video_capture_source.read()
-        if not frame_read_success:
-            video_capture_source.release()
-            time.sleep(0.5)
-            video_capture_source = _open_capture(settings)
+def run_process(camera: Camera, tracker: Tracker):
+    ctx = multiprocessing.get_context("spawn")
+    stop = ctx.Event()
+    receiver, sender = ctx.Pipe(duplex=False)
+    settings = camera.settings.model_copy(update={"API_PASSWORD": None})
+    child = ctx.Process(
+        target=capture_process,
+        args=(settings, sender, stop),
+        name=f"capture-{settings.CAMERA_ID}",
+        daemon=True,
+    )
+    with receiver, sender:
+        child.start()
+        sender.close()
+        try:
+            monitor(camera, receiver, tracker)
+        finally:
+            stop.set()
+            receiver.close()
+            child.join(timeout=1.5)
+            if child.is_alive():
+                child.terminate()
+                child.join(timeout=1)
+            if child.is_alive():
+                child.kill()
+                child.join()
+            child.close()
+
+
+def run_inference(camera: Camera):
+    tracker = Tracker(camera.settings)
+    next_maintenance = 0.0
+    while not camera.stop.is_set():
+        if camera.paused.is_set():
+            # Keep retention and transient write retries active with no capture.
+            if time.monotonic() >= next_maintenance:
+                camera.history.record([], camera.zones.snapshot()[0])
+                next_maintenance = time.monotonic() + 3
+            camera.stop.wait(0.2)
             continue
-
-        frame_np: NDArray[np.uint8] = cast(NDArray[np.uint8], frame)
-        detections, object_counts, annotated_frame = yolo_detector.track(frame_np)
-        height, width = frame_np.shape[:2]
-
-        # thread-safe zone snapshot
-        with state.zones_lock:
-            zones_snapshot = tuple(state.zones)
-
-        occupancy: dict[str, int] = occupancy_tracker.process_detections(
-            detections, zones_snapshot, (width, height)
-        )
-
-        jpeg_encode_successful, frame_jpeg = cv2.imencode(
-            ".jpg",
-            annotated_frame,
-            [int(cv2.IMWRITE_JPEG_QUALITY), settings.JPEG_QUALITY],
-        )
-        if not jpeg_encode_successful:
-            continue
-        frame_jpeg_bytes = frame_jpeg.tobytes()
-
-        current_frame_time = time.perf_counter()
-        instantaneous_fps = 1.0 / max(current_frame_time - previous_frame_time, 1e-6)
-        previous_frame_time = current_frame_time
-        smoothed_fps = (
-            instantaneous_fps
-            if smoothed_fps is None
-            else (0.9 * smoothed_fps + 0.1 * instantaneous_fps)
-        )
-
-        with state.frame_lock:
-            state.latest_jpeg = frame_jpeg_bytes
-            annotated_height, annotated_width = annotated_frame.shape[:2]
-            state.latest_metrics = {
-                "timestamp": time.time(),
-                "fps": round(smoothed_fps or instantaneous_fps, 2),
-                "img_shape": [annotated_height, annotated_width],
-                "object_counts": object_counts,
-                "detections": detections,
-                "occupancy": occupancy,
-                "recent_events": list(state.events)[:10],
-            }
-
-    video_capture_source.release()
+        with camera.controls:
+            if camera.paused.is_set():
+                continue
+            camera.restart.clear()
+        try:
+            run_process(camera, tracker)
+            camera.unavailable("starting", tracker.expire(time.time()))
+        except Exception as exc:
+            log.error(
+                "Camera %s worker failed (%s), retrying",
+                camera.settings.CAMERA_ID,
+                type(exc).__name__,
+            )
+            camera.unavailable("error", tracker.expire(time.time()))
+            camera.stop.wait(3)

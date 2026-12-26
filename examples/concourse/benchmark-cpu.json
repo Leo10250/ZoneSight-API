@@ -1,0 +1,184 @@
+[
+  {
+    "pipeline": "Detector.track + Tracker.process_detections",
+    "tracker": "bytetrack.yaml",
+    "source": "input.mp4",
+    "source_sha256": "4779a9454a6de1758f2c506526db89fec0c3d730233749c6d76d0d288c972309",
+    "source_fps": 25.0,
+    "source_shape": [
+      540,
+      960
+    ],
+    "layout_version": "\"c30997a120b09a60e25c35c960007057ee8ce31beaf85fdcbdc706e5865c3a45\"",
+    "weights": "yolov8n.pt",
+    "weights_sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+    "image_size": 416,
+    "confidence": 0.65,
+    "device": "cpu",
+    "precision_mode": "fp32",
+    "peak_gpu_mib": null,
+    "environment": {
+      "os": "Windows",
+      "python": "3.10.18",
+      "torch": "2.5.1",
+      "cuda": null,
+      "ultralytics": "8.3.190",
+      "lap": "0.5.14",
+      "opencv": "4.10.0",
+      "torch_threads": 8
+    },
+    "warmup_frames": 3,
+    "sample_detections": 3,
+    "passes": [
+      {
+        "iterations": 300,
+        "fps": 56.32,
+        "median_ms": 17.2,
+        "p95_ms": 22.93,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 17,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      },
+      {
+        "iterations": 300,
+        "fps": 39.67,
+        "median_ms": 20.68,
+        "p95_ms": 43.7,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 17,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      },
+      {
+        "iterations": 300,
+        "fps": 38.98,
+        "median_ms": 23.57,
+        "p95_ms": 41.08,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 17,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      }
+    ],
+    "iterations": 900,
+    "fps": 43.72,
+    "median_ms": 20.11,
+    "p95_ms": 35.97
+  },
+  {
+    "pipeline": "Detector.track + Tracker.process_detections",
+    "tracker": "bytetrack.yaml",
+    "source": "input.mp4",
+    "source_sha256": "4779a9454a6de1758f2c506526db89fec0c3d730233749c6d76d0d288c972309",
+    "source_fps": 25.0,
+    "source_shape": [
+      540,
+      960
+    ],
+    "layout_version": "\"c30997a120b09a60e25c35c960007057ee8ce31beaf85fdcbdc706e5865c3a45\"",
+    "weights": "yolov8n.pt",
+    "weights_sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+    "image_size": 640,
+    "confidence": 0.65,
+    "device": "cpu",
+    "precision_mode": "fp32",
+    "peak_gpu_mib": null,
+    "environment": {
+      "os": "Windows",
+      "python": "3.10.18",
+      "torch": "2.5.1",
+      "cuda": null,
+      "ultralytics": "8.3.190",
+      "lap": "0.5.14",
+      "opencv": "4.10.0",
+      "torch_threads": 8
+    },
+    "warmup_frames": 3,
+    "sample_detections": 3,
+    "passes": [
+      {
+        "iterations": 300,
+        "fps": 31.44,
+        "median_ms": 25.88,
+        "p95_ms": 66.43,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 16,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      },
+      {
+        "iterations": 300,
+        "fps": 26.91,
+        "median_ms": 29.36,
+        "p95_ms": 80.72,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 16,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      },
+      {
+        "iterations": 300,
+        "fps": 36.88,
+        "median_ms": 25.67,
+        "p95_ms": 36.73,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 16,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      }
+    ],
+    "iterations": 900,
+    "fps": 31.22,
+    "median_ms": 26.39,
+    "p95_ms": 61.76
+  }
+]

@@ -204,3 +204,10 @@ __marimo__/
 
 # YOLO
 yolov8n.pt
+*.pt
+data/
+*.sqlite3*
+*.mp4
+!examples/concourse/input.mp4
+!examples/concourse/tracked.mp4
+*.avi

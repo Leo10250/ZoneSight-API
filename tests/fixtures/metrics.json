@@ -1,0 +1,51 @@
+{
+  "camera_id": "cam-1",
+  "status": "live",
+  "ts": 1710000000,
+  "fps": 20,
+  "img_shape": [
+    480,
+    640
+  ],
+  "counts": {
+    "person": 1
+  },
+  "detections": [
+    {
+      "tracking_id": 7,
+      "cls": "person",
+      "conf": 0.9,
+      "xyxy": [
+        40,
+        40,
+        160,
+        200
+      ],
+      "zone": "lobby",
+      "dwell_s": 0
+    }
+  ],
+  "occupancy": {
+    "lobby": 1
+  },
+  "recent_events": [
+    {
+      "ts": 1710000000,
+      "type": "entry",
+      "track_id": 7,
+      "zone": "lobby",
+      "from": null,
+      "dwell_s": null,
+      "id": 1,
+      "zone_name": null,
+      "from_name": null,
+      "value": null,
+      "capacity": null
+    }
+  ],
+  "storage_ok": true,
+  "layout_version": "\"v1\"",
+  "recording_since": null,
+  "recording_error": null,
+  "inference_ms": 0
+}

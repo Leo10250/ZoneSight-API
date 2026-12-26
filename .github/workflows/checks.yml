@@ -1,0 +1,71 @@
+name: API checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - run: python -m pip install -r requirements-test.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -m unittest discover -s tests -v
+
+  dashboard-contract:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: ZoneSight-API
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: peer
+        with:
+          repository: Leo10250/ZoneSight-UI
+          ref: main
+          path: ZoneSight-UI
+          persist-credentials: false
+      - name: Use the paired v1 change while UI main is still at its pre-v1 commit
+        if: steps.peer.outputs.commit == '18e5fc90aecd0ed6c4073ab21f2f58e4f4bfb8be'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Leo10250/ZoneSight-UI
+          ref: a62714b1971f2c3f643d2d6d8c7dd20a206ce56e # Reviewed v1 compatibility baseline
+          path: ZoneSight-UI
+          persist-credentials: false
+      - uses: ./ZoneSight-UI/.github/actions/check-dashboard
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+        env:
+          API_PASSWORD: test-only
+      - run: docker build -t zonesight-api .
+      - name: Verify the CPU image and storage without camera hardware
+        run: |
+          docker run --rm -i zonesight-api python - <<'PY'
+          from app.main import app
+          from core.state import Camera
+          from core.config import Settings
+          import torch, ultralytics, av, lap
+          camera = Camera(Settings())
+          assert camera.snapshot().status == "starting"
+          assert camera.zones.replace(camera.zones.snapshot()[0])
+          assert not torch.cuda.is_available()
+          PY

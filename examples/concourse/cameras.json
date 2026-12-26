@@ -1,0 +1,15 @@
+[
+  {
+    "id": "concourse",
+    "name": "Concourse",
+    "status": "live",
+    "ts": 1798320568.435551,
+    "fps": 26.57,
+    "inference_ms": 13.27,
+    "device": "0",
+    "storage_ok": true,
+    "recording": false,
+    "occupancy": 3,
+    "alerts": []
+  }
+]

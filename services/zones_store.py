@@ -1,26 +1,56 @@
+import os
+import threading
+from hashlib import sha256
 from pathlib import Path
-from typing import List
-import json
-from models.zone import Zone
+from tempfile import NamedTemporaryFile
 
-ZONES_PATH = Path("zones.json")
+from models.zone import Zones
 
-def load_zones() -> List[Zone]:
-    if not ZONES_PATH.exists():
-        return []
-    text = ZONES_PATH.read_text(encoding="utf-8").strip()
-    if not text:
-        return []
+
+class ConflictError(Exception):
+    pass
+
+
+def write_atomic(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            f.close()
+            tmp.unlink(missing_ok=True)
+            raise
     try:
-        zones_list = json.loads(text)
-        if not isinstance(zones_list, list):
-            return []
-        return [Zone(**z) for z in zones_list]
-    except json.JSONDecodeError:
-        return []
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
-def save_zones(zones: List[Zone]) -> None:
-    ZONES_PATH.write_text(
-        json.dumps([z.model_dump() for z in zones], indent=2),
-        encoding="utf-8"
-    )
+
+class ZoneStore:
+    def __init__(self, path: Path):
+        self.path = path
+        self.lock = threading.Lock()
+        # Surface invalid files at startup. Never overwrite a corrupt layout with [].
+        self.current = (
+            Zones.model_validate_json(path.read_bytes()) if path.exists() else Zones([])
+        )
+        self.etag = self.version(self.current)
+
+    @staticmethod
+    def version(zones: Zones) -> str:
+        return '"' + sha256(zones.model_dump_json().encode()).hexdigest() + '"'
+
+    def snapshot(self) -> tuple[Zones, str]:
+        with self.lock:
+            return self.current, self.etag
+
+    def replace(self, zones: Zones, expected: str | None = None) -> str:
+        with self.lock:
+            if expected is not None and expected != self.etag:
+                raise ConflictError()
+            write_atomic(self.path, zones.model_dump_json(indent=2))
+            self.current, self.etag = zones, self.version(zones)
+            return self.etag
