@@ -1,12 +1,16 @@
 # ZoneSight API
 
-Run YOLO and ByteTrack on a computer with access to your cameras. Each feed has its own process for detecting people, timing visits and counting crossings. FastAPI serves video, live metrics, history and recordings to the [ZoneSight dashboard](https://github.com/Leo10250/ZoneSight-UI#run-the-dashboard).
+ZoneSight runs YOLO and ByteTrack on your hardware. FastAPI streams annotated video, reports how long people spend in each zone and counts crossings in both directions. Use it directly or with the [ZoneSight dashboard](https://github.com/Leo10250/ZoneSight-UI).
 
-To try this API without a camera, set `SOURCE` to the path of a local video file. The detector runs on your machine.
+[![YOLOv8n and ByteTrack following pedestrians through the concourse as occupancy rises above four and falls again](examples/concourse/preview.webp)](examples/concourse/tracked.mp4?raw=1)
+
+[Download the 14-second video](examples/concourse/tracked.mp4?raw=1) · [Inspect the API responses](examples/concourse/README.md) · [See CPU and GPU benchmarks](#tracking-benchmarks)
+
+At 6.8 seconds, YOLO detects eight people. Three are inside the blue zone. Follow track **#9** in the [original API frame](examples/concourse/frame.jpg) and the [WebSocket message](examples/concourse/metrics.json). It crosses the dashed line and leaves after four seconds inside. The video adds a timeline and counters from the API's recorded data.
 
 ## Run locally
 
-Use Python 3.11 and a virtual environment. Install the [appropriate PyTorch build](https://pytorch.org/get-started/locally/) first if you want to use CUDA. The default model is `yolov8n.pt`. Place trusted weights in this directory for offline use. Ultralytics may download missing standard weights on first use.
+Use Python 3.11 in a virtual environment. For CUDA, install the [appropriate PyTorch build](https://pytorch.org/get-started/locally/) before installing the requirements.
 
 ```sh
 python -m venv .venv
@@ -17,7 +21,23 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Copy [.env.example](.env.example) to `.env` if you do not already have one. Set `SOURCE` to a local camera number, an RTSP or HTTP stream URL, or a local video path. Start the API and then follow the [UI setup](https://github.com/Leo10250/ZoneSight-UI#run-the-dashboard).
+### Try the included video
+
+Save the official [YOLOv8n weights](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt) as `yolov8n.pt` in the repository root. From that directory, run the API on the [unannotated clip](examples/concourse/input.mp4?raw=1).
+
+```sh
+python -m tools.demo
+```
+
+Open [live video](http://127.0.0.1:8000/video), [health](http://127.0.0.1:8000/health) or [event history](http://127.0.0.1:8000/events). Allow a few seconds for the model to start. The video endpoint shows the detector's boxes and IDs. To view and edit zones, start the [companion dashboard](https://github.com/Leo10250/ZoneSight-UI/tree/e7b1d1a0d669a0e2c5fb37f4be33bf37bf5b4904#run-the-dashboard) locally.
+
+The demo uses a temporary copy of the [layout](examples/concourse/zones.json), a confidence threshold of 0.65 and a loopback-only server. It ignores your camera configuration. The clip repeats with a short offline interval between passes. Press **Ctrl+C** to stop and discard the session's changes, history and recordings.
+
+To try your own local video, run `python -m tools.demo "path/to/video.mp4"`. Use `--weights path/to/model.pt` for other trusted weights or `--port 8001` if the default port is busy.
+
+### Configure a persistent camera
+
+Copy [.env.example](.env.example) to `.env` if you do not already have one. Set `SOURCE` to a local camera number, an RTSP or HTTP stream URL, or a local video path. Place trusted weights at `YOLO_WEIGHTS` for offline use. Ultralytics may download missing standard weights on first use.
 
 ```sh
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -107,9 +127,32 @@ Append `?camera=west` to a camera-specific HTTP or WebSocket route to select the
 
 `GET /session` advertises `api_version: 1` before sign-in. Keep changes within a version backward compatible. Coordinate breaking changes with the dashboard and increment the version. Deploy compatible API additions before a UI that depends on them.
 
-Both repositories run a [browser test](https://github.com/Leo10250/ZoneSight-UI#compatibility-with-the-api) against the other repository's `main`. While it is still at its last pre-v1 commit, checks use the paired v1 change. The test runs the real HTTP and WebSocket routes with a synthetic camera, temporary storage and no model weights. API pushes run tests and build a CPU image. They do not publish a server or change a running installation.
+Both repositories run a [browser test](https://github.com/Leo10250/ZoneSight-UI/tree/e7b1d1a0d669a0e2c5fb37f4be33bf37bf5b4904#compatibility-with-the-api) against the other repository's `main`. While it is still at its last pre-v1 commit, checks use the paired v1 change. The test runs the real HTTP and WebSocket routes with a synthetic camera, temporary storage and no model weights. API pushes run tests and build a CPU image. They do not publish a server or change a running installation.
 
-## Test and benchmark
+## Tracking benchmarks
+
+Each row covers three passes through the same 300-frame clip with YOLOv8n, ByteTrack and the example zones. The confidence threshold was 0.65. Every pass recorded 12 entries, 10 exits, three crossings in and six out.
+
+| Hardware | Precision | Image size | Median ms/frame | p95 ms/frame | Processing FPS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ryzen 7 7800X3D | FP32 | 416 | 20.11 | 35.97 | 43.72 |
+| Ryzen 7 7800X3D | FP32 | 640 | 26.39 | 61.76 | 31.22 |
+| RTX 4070 SUPER | FP16 | 416 | 15.59 | 23.63 | 61.85 |
+| RTX 4070 SUPER | FP16 | 640 | 15.61 | 20.82 | 63.30 |
+
+Timing includes detection, tracking, box drawing, occupancy and event processing. It excludes startup, decoding, JPEG encoding, storage and streaming. The live MJPEG endpoint defaults to 20 FPS. This clip has no ground-truth labels, so the results measure speed only.
+
+[CPU results](examples/concourse/benchmark-cpu.json) · [CUDA results](examples/concourse/benchmark-cuda.json) · [Measurement details](examples/concourse/README.md#benchmark-method)
+
+After the [local setup](#run-locally), run the same workload on CPU. For CUDA, change `--device cpu` to `--device 0` and choose a different output filename.
+
+```sh
+python -m tools.benchmark examples/concourse/input.mp4 --models yolov8n.pt --sizes 416 640 --conf 0.65 --zones examples/concourse/zones.json --passes 3 --device cpu --output results.json
+```
+
+Use `--runs 50` to limit each pass to the first 50 frames. An image path repeats a still frame for a smoke test. To measure detector precision, recall and mAP separately, supply a trusted labeled YOLO validation set with `--dataset path/to/data.yaml`.
+
+## Tests
 
 In a separate clean environment, the regression suite needs no GPU, weights or camera.
 
@@ -119,11 +162,3 @@ ruff check .
 ruff format --check .
 python -m unittest discover -s tests -v
 ```
-
-In the full inference environment, compare trusted local YOLO weights on the same sample.
-
-```sh
-python -m tools.benchmark sample.jpg --models yolov8n.pt --sizes 416 640 --runs 50 --output results.json
-```
-
-Pass additional weight paths after `--models` and use `--device cpu` or `--device 0`. Three warmups are excluded. The report measures model prediction latency, throughput and peak PyTorch GPU allocation. The live view also includes tracking and annotation time. Add `--dataset path/to/data.yaml` for precision, recall and mAP on a trusted labeled YOLO validation set. Use representative footage for any accuracy comparison.

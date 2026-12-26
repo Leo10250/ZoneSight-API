@@ -75,14 +75,16 @@ def annotate(frame: Frame, detections: list[Detection]) -> Frame:
 
 
 class Detector:
-    """YOLOv8 and ByteTrack, instantiated only in the inference worker."""
+    """Stateful YOLO and ByteTrack instance for one feed or benchmark."""
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, *, device: str | int | None = None):
         import torch
         from ultralytics import YOLO
 
         self.model = YOLO(settings.YOLO_WEIGHTS)
-        self.device = 0 if torch.cuda.is_available() else "cpu"
+        if device is None:
+            device = 0 if torch.cuda.is_available() else "cpu"
+        self.device = device
         self.half = settings.USE_HALF_PRECISION and self.device != "cpu"
         self.settings = settings
 

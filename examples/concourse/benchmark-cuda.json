@@ -1,0 +1,184 @@
+[
+  {
+    "pipeline": "Detector.track + Tracker.process_detections",
+    "tracker": "bytetrack.yaml",
+    "source": "input.mp4",
+    "source_sha256": "4779a9454a6de1758f2c506526db89fec0c3d730233749c6d76d0d288c972309",
+    "source_fps": 25.0,
+    "source_shape": [
+      540,
+      960
+    ],
+    "layout_version": "\"c30997a120b09a60e25c35c960007057ee8ce31beaf85fdcbdc706e5865c3a45\"",
+    "weights": "yolov8n.pt",
+    "weights_sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+    "image_size": 416,
+    "confidence": 0.65,
+    "device": "NVIDIA GeForce RTX 4070 SUPER",
+    "precision_mode": "fp16",
+    "peak_gpu_mib": 9.37,
+    "environment": {
+      "os": "Windows",
+      "python": "3.10.18",
+      "torch": "2.5.1",
+      "cuda": "12.1",
+      "ultralytics": "8.3.190",
+      "lap": "0.5.14",
+      "opencv": "4.10.0",
+      "torch_threads": 8
+    },
+    "warmup_frames": 3,
+    "sample_detections": 3,
+    "passes": [
+      {
+        "iterations": 300,
+        "fps": 63.22,
+        "median_ms": 15.49,
+        "p95_ms": 23.18,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 17,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      },
+      {
+        "iterations": 300,
+        "fps": 56.29,
+        "median_ms": 17.15,
+        "p95_ms": 27.14,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 17,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      },
+      {
+        "iterations": 300,
+        "fps": 67.01,
+        "median_ms": 14.58,
+        "p95_ms": 19.76,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 17,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      }
+    ],
+    "iterations": 900,
+    "fps": 61.85,
+    "median_ms": 15.59,
+    "p95_ms": 23.63
+  },
+  {
+    "pipeline": "Detector.track + Tracker.process_detections",
+    "tracker": "bytetrack.yaml",
+    "source": "input.mp4",
+    "source_sha256": "4779a9454a6de1758f2c506526db89fec0c3d730233749c6d76d0d288c972309",
+    "source_fps": 25.0,
+    "source_shape": [
+      540,
+      960
+    ],
+    "layout_version": "\"c30997a120b09a60e25c35c960007057ee8ce31beaf85fdcbdc706e5865c3a45\"",
+    "weights": "yolov8n.pt",
+    "weights_sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+    "image_size": 640,
+    "confidence": 0.65,
+    "device": "NVIDIA GeForce RTX 4070 SUPER",
+    "precision_mode": "fp16",
+    "peak_gpu_mib": 13.73,
+    "environment": {
+      "os": "Windows",
+      "python": "3.10.18",
+      "torch": "2.5.1",
+      "cuda": "12.1",
+      "ultralytics": "8.3.190",
+      "lap": "0.5.14",
+      "opencv": "4.10.0",
+      "torch_threads": 8
+    },
+    "warmup_frames": 3,
+    "sample_detections": 3,
+    "passes": [
+      {
+        "iterations": 300,
+        "fps": 66.12,
+        "median_ms": 14.8,
+        "p95_ms": 19.38,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 16,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      },
+      {
+        "iterations": 300,
+        "fps": 64.02,
+        "median_ms": 15.66,
+        "p95_ms": 19.34,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 16,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      },
+      {
+        "iterations": 300,
+        "fps": 60.06,
+        "median_ms": 16.48,
+        "p95_ms": 22.3,
+        "frames_with_tracks": 300,
+        "distinct_track_ids": 16,
+        "peak_occupancy": 5,
+        "events": {
+          "entry": 12,
+          "exit": 10,
+          "cross_out": 6,
+          "capacity": 1,
+          "cross_in": 3,
+          "cleared": 1
+        },
+        "last_frame_detections": 3
+      }
+    ],
+    "iterations": 900,
+    "fps": 63.3,
+    "median_ms": 15.61,
+    "p95_ms": 20.82
+  }
+]

@@ -143,3 +143,13 @@ class Settings(BaseSettings):
     @property
     def occupancy_classes_set(self) -> set[str]:
         return {s.strip() for s in self.OCCUPANCY_CLASSES.split(",") if s.strip()}
+
+
+class ExplicitSettings(Settings):
+    """Use only arguments and defaults for isolated demo and benchmark runs."""
+
+    model_config = SettingsConfigDict(env_file=None)
+
+    @classmethod
+    def settings_customise_sources(cls, settings_cls, init_settings, **kwargs):
+        return (init_settings,)

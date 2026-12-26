@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "storage_ok": true,
+  "inference_ms": 13.27,
+  "fps": 26.57,
+  "status": "live",
+  "camera_id": "concourse",
+  "last_frame_ts": 1798320568.435551,
+  "device": "0",
+  "half": true,
+  "img_size": 640,
+  "conf": 0.65,
+  "streaming_fps": 20.0,
+  "jpeg_quality": 80
+}
